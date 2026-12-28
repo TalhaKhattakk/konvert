@@ -132,6 +132,19 @@ def test_multi_page_tiff_to_pdf(tmp_path):
     assert page_count(engine.convert(path, "pdf")) == 3
 
 
+def test_pdf_pages_become_images(photo, logo):
+    single = engine.convert(photo, "pdf")
+    assert engine.convert(single, "png").name == "photo.png"
+    folder = engine.convert(engine.combine([photo, logo]), "jpg")
+    assert folder.name == "photo + 1 more (JPG)"
+    assert [p.name for p in sorted(folder.iterdir())] == ["photo + 1 more - 01.jpg", "photo + 1 more - 02.jpg"]
+
+
+def test_scanned_pdf_has_no_text(photo):
+    with pytest.raises(ConversionError, match="probably a scan"):
+        engine.convert(engine.convert(photo, "pdf"), "txt")
+
+
 def test_never_overwrites(photo):
     first, second, third = (engine.convert(photo, "png") for _ in range(3))
     assert [p.name for p in (first, second, third)] == ["photo.png", "photo (1).png", "photo (2).png"]
@@ -144,6 +157,16 @@ def test_helpful_refusals(tmp_path, photo):
         engine.convert(photo, "jpeg")
     with pytest.raises(ConversionError, match="can't turn JPG into TXT"):
         engine.convert(photo, "txt")
+
+
+def test_targets_are_shared_by_all_files():
+    assert engine.targets_for([]) == []
+    assert engine.targets_for("a.zip") == []
+    assert engine.targets_for("a.JPEG")[0] == "pdf"
+    mixed = engine.targets_for(["a.heic", "b.pdf"])
+    assert "jpg" in mixed and "pdf" in mixed and "txt" not in mixed
+    assert "jpg" not in engine.targets_for(["a.jpg", "b.jpeg"])
+    assert {"jpg", "png"} <= set(engine.targets_for(["a.jpg", "b.png"]))
 
 
 def test_unreachable_folder_is_explained(photo):
