@@ -6,7 +6,7 @@ import pypdfium2 as pdfium
 import pytest
 from PIL import Image
 
-from konvert import engine
+from konvert import cli, engine
 from konvert.engine import ConversionError
 
 
@@ -202,3 +202,11 @@ def test_first_use_from_two_threads_at_once():
         "assert 'pdf' in engine.targets_for('a.png')"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_command_line(photo, tmp_path, capsys):
+    out = tmp_path / "out"
+    assert cli.main([str(photo), "--to", "webp", "--out", str(out)]) == 0
+    assert (out / "photo.webp").exists()
+    assert cli.main([str(tmp_path / "gone.png"), "--to", "jpg"]) == 1
+    assert "Can't find" in capsys.readouterr().err

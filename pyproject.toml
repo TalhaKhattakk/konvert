@@ -19,6 +19,9 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest"]
 
+[project.scripts]
+konvert = "konvert.cli:main"
+
 [tool.setuptools.packages.find]
 include = ["konvert*"]
 
