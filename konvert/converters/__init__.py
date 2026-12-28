@@ -2,3 +2,5 @@
 
 Order matters: when two converters can do the same job, the first one wins.
 """
+
+from konvert.converters import images  # noqa: F401

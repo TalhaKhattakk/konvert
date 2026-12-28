@@ -230,6 +230,32 @@ def convert(source: Path, target: str, folder: Path | None = None) -> Path:
         raise ConversionError(f"Couldn't convert {source.name}. The file may be damaged.") from error
 
 
+def can_combine(paths: Sequence[Path], target: str) -> bool:
+    from konvert.converters.images import IMAGE_SOURCES
+
+    return normalize(target) == "pdf" and len(paths) > 1 and all(format_of(p) in IMAGE_SOURCES for p in paths)
+
+
+def combine(sources: Sequence[Path], folder: Path | None = None) -> Path:
+    """Put several images into one PDF, a page each, in the order given."""
+    from konvert.converters.images import images_to_pdf
+
+    sources = [_checked(p) for p in sources]
+    if not can_combine(sources, "pdf"):
+        raise ConversionError("Only images can be combined into one PDF.")
+    try:
+        destination = _output_folder(sources[0], folder)
+        with tempfile.TemporaryDirectory(prefix="konvert-") as tmp:
+            result = images_to_pdf(sources, Path(tmp) / "combined.pdf")
+            return _deliver([result], f"{sources[0].stem} + {len(sources) - 1} more", "pdf", destination)
+    except ConversionError:
+        raise
+    except PermissionError as error:
+        raise ConversionError("Windows blocked access to one of the images or its folder.") from error
+    except Exception as error:
+        raise ConversionError("Couldn't combine these images. One may be damaged.") from error
+
+
 def _no_route_message(source: str, target: str) -> str:
     if not source:
         return "This file has no extension, so Konvert can't tell what it is."
