@@ -3,9 +3,19 @@
 Select a file, press a shortcut, get another format. Everything happens on your
 PC; no file is ever uploaded.
 
+## Download
+
+**[Download Konvert for Windows](https://github.com/TalhaKhattakk/konvert/releases/latest/download/Konvert-Setup.exe)**
+and open it. It needs 64-bit Windows 10 (1809 or later) or Windows 11, and no
+administrator password.
+
+Windows may say it protected your PC, because Konvert isn't code-signed yet. Choose
+**More info**, then **Run anyway**. To remove Konvert, uninstall it from Windows
+Settings like any other app.
+
 ## Use it
 
-Start `konvert-app`, then do any of these:
+Open Konvert, then do any of these:
 
 - Select files in Explorer and press **Ctrl+Alt+K**
 - Drop files on the window, or click it to choose some
@@ -44,6 +54,8 @@ then offers DOCX for PDFs.
 
 ## Command line
 
+For this, install Konvert with Python (see Develop).
+
 ```
 konvert photo.heic --to jpg
 konvert a.png b.png --to pdf --combine
@@ -59,6 +71,18 @@ python -m venv .venv
 .venv\Scripts\pytest -m "not office"   # quick
 .venv\Scripts\pytest                   # also drives the real Office apps
 ```
+
+Start the app with `konvert-app`.
+
+To build the installer, get [Inno Setup 6](https://jrsoftware.org/isinfo.php), then:
+
+```
+.venv\Scripts\pip install -e .[build]
+.venv\Scripts\python tools\build.py
+```
+
+To publish a new version, change `__version__` in `konvert/__init__.py`, commit, and
+push a tag with the same number, such as `v0.2.0`. GitHub builds and releases it.
 
 - `konvert/engine.py` finds and runs conversions; it knows nothing about the window.
 - `konvert/converters/` holds the converters. To add a format, write a function and
