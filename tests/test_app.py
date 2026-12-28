@@ -11,11 +11,13 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import winreg
 
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QEvent, QSettings, Qt
+from PySide6.QtGui import QIcon, QKeyEvent
 from PySide6.QtWidgets import QApplication
 
-from konvert.app import context_menu, formats, windows, window as window_module
+from konvert.app import context_menu, formats, settings_window, windows, window as window_module
 from konvert.app.preferences import Preferences
+from konvert.app.settings_window import SettingsWindow
 from konvert.app.window import Window
 
 
@@ -149,11 +151,73 @@ def test_context_menu_is_added_and_fully_removed():
         winreg.DeleteKey(winreg.HKEY_CURRENT_USER, base)
 
 
+# --- Settings -----------------------------------------------------------------
+
+
+@pytest.fixture
+def hotkey():
+    result = windows.Hotkey(lambda: None)
+    yield result
+    result.release()
+
+
+@pytest.fixture
+def settings(preferences, hotkey, monkeypatch):
+    # Never touch this PC's real right-click menu or sign-in list.
+    state = {"menu": False, "sign_in": False}
+    monkeypatch.setattr(context_menu, "installed", lambda: state["menu"])
+    monkeypatch.setattr(context_menu, "install", lambda: state.update(menu=True))
+    monkeypatch.setattr(context_menu, "remove", lambda: state.update(menu=False))
+    monkeypatch.setattr(windows, "starts_at_sign_in", lambda: state["sign_in"])
+    monkeypatch.setattr(windows, "start_at_sign_in", lambda on, command: state.update(sign_in=on))
+    result = SettingsWindow(preferences, hotkey, QIcon())
+    result.state = state
+    yield result
+    result.deleteLater()
+
+
+def press(recorder, key, code, *modifiers):
+    held = Qt.KeyboardModifier.NoModifier
+    for modifier in modifiers:
+        held |= modifier
+    recorder.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, key, held, 0, code, 0))
+
+
+CTRL, ALT, SHIFT = (
+    Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.AltModifier, Qt.KeyboardModifier.ShiftModifier,
+)
+
+
 def test_shortcuts_need_two_modifiers_and_a_real_key():
     assert windows.parse_shortcut("Ctrl+Alt+K") == (3, 0x4B)
     assert windows.parse_shortcut("Ctrl+Shift+F9") == (6, 0x78)
     for bad in ("", "K", "Ctrl+C", "Ctrl+Ctrl+C", "Ctrl+Alt+", "Ctrl+Alt+Banana"):
         assert windows.parse_shortcut(bad) is None
+
+
+def test_recording_a_new_shortcut(settings, preferences, hotkey):
+    settings.recorder.setChecked(True)
+    assert not hotkey.active, "the old shortcut must not fire while recording"
+    press(settings.recorder, Qt.Key.Key_C, 0x43, CTRL)
+    assert "Hold two" in settings.recorder_row.detail.text() and settings.recorder.isChecked()
+    # Shift changes what Qt calls the key, so this also checks "1" isn't saved as "!".
+    press(settings.recorder, Qt.Key.Key_Exclam, 0x31, CTRL, ALT, SHIFT)
+    assert preferences["hotkey"] == "Ctrl+Alt+Shift+1" and hotkey.active
+    settings.recorder.setChecked(True)
+    press(settings.recorder, Qt.Key.Key_Escape, 0x1B)
+    assert preferences["hotkey"] == "Ctrl+Alt+Shift+1" and hotkey.active
+
+
+def test_shortcut_taken_by_another_app_keeps_the_old_one(settings, preferences, hotkey):
+    settings._recorded("Ctrl+Alt+Shift+F10")
+    other = windows.ctypes.windll.user32
+    assert other.RegisterHotKey(None, 99, 7, windows.KEYS["F11"])
+    try:
+        settings._recorded("Ctrl+Alt+Shift+F11")
+        assert "already uses" in settings.recorder_row.detail.text()
+        assert preferences["hotkey"] == "Ctrl+Alt+Shift+F10" and hotkey.active
+    finally:
+        other.UnregisterHotKey(None, 99)
 
 
 def test_saving_to_one_folder(app, window, preferences, tmp_path):
@@ -178,6 +242,35 @@ def test_quality_reaches_the_converter(app, window, preferences, tmp_path):
         finish(app, window)
         sizes[quality] = path.with_suffix(".jpg").stat().st_size
     assert sizes["best"] > sizes["small"] * 1.3
+
+
+def test_choosing_one_folder_can_be_cancelled(settings, preferences, monkeypatch, tmp_path):
+    answers = iter(["", str(tmp_path)])
+    monkeypatch.setattr(settings_window.QFileDialog, "getExistingDirectory", lambda *_: next(answers))
+    settings._pick_place("folder")
+    assert preferences.output_folder is None
+    settings._pick_place("folder")
+    assert preferences.output_folder == tmp_path
+
+
+def test_reset_asks_first_then_restores_everything(settings, preferences):
+    settings.menu_entry.click()
+    settings.sign_in.click()
+    assert settings.state == {"menu": True, "sign_in": True}
+    preferences["quality"] = "best"
+    settings.reset_button.click()
+    assert preferences["quality"] == "best"
+    settings.reset_button.click()
+    assert preferences["quality"] == "balanced"
+    assert settings.state == {"menu": False, "sign_in": False}
+    assert not settings.menu_entry.isChecked()
+
+
+def test_every_page_opens(settings):
+    for page in SettingsWindow.PAGES:
+        settings.show_page(page)
+        assert settings.stack.currentIndex() == SettingsWindow.PAGES.index(page)
+    settings.hide()
 
 
 def test_every_format_is_described():
