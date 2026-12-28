@@ -14,6 +14,8 @@ import sys
 import time
 
 PIPE = f"konvert-{getpass.getuser()}"
+QUIT = "--quit"
+_COMMAND_LINE = {"-t", "--to", "--install-menu", "--remove-menu"}  # Handled without a window.
 
 
 def send(paths: list[str]) -> bool:
@@ -31,8 +33,36 @@ def send(paths: list[str]) -> bool:
     return False
 
 
+def quit_running() -> None:
+    """Close Konvert if it's open and wait for it, so its files can be replaced."""
+    if send([QUIT]):
+        for _ in range(100):
+            if not os.path.exists(rf"\\.\pipe\{PIPE}"):
+                break
+            time.sleep(0.1)
+
+
+def clean_up() -> None:
+    """Undo everything Konvert added to Windows. The uninstaller runs this."""
+    from konvert.app import context_menu, windows
+
+    quit_running()
+    context_menu.remove()
+    windows.start_at_sign_in(False, "")
+
+
 def main() -> int:
     arguments = sys.argv[1:]
+    if "--quit" in arguments:
+        quit_running()
+        return 0
+    if "--clean-up" in arguments:
+        clean_up()
+        return 0
+    if _COMMAND_LINE.intersection(arguments):
+        from konvert.cli import main as command_line
+
+        return command_line(arguments)
     background = "--background" in arguments  # Started at sign-in: stay out of the way.
     paths = [os.path.abspath(argument) for argument in arguments if argument != "--background"]
     if background and os.path.exists(rf"\\.\pipe\{PIPE}"):

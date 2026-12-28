@@ -99,8 +99,12 @@ class Konvert(QObject):
         data = bytes(connection.readAll())
         connection.deleteLater()
         try:
-            paths = [Path(path) for path in json.loads(data)]
+            message = json.loads(data)
+            paths = [Path(path) for path in message]
         except (ValueError, TypeError):
+            return
+        if message == [launch.QUIT]:
+            self.quit()
             return
         self.window.receive(paths)
         self.window.present()
@@ -126,6 +130,7 @@ class Konvert(QObject):
             self.window.worker.requestInterruption()
             self.window.worker.wait()  # Finish the current file rather than cut it off.
         self.hotkey.release()
+        self.server.close()
         self.tray.hide()
         self.app.quit()
 

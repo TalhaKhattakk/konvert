@@ -290,3 +290,15 @@ def test_sign_in_entry_is_added_and_removed():
         assert not windows.starts_at_sign_in(key)
     finally:
         winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)
+
+
+def test_uninstalling_undoes_every_windows_change(monkeypatch):
+    from konvert.app import launch
+
+    done = []
+    monkeypatch.setattr(launch, "send", lambda message: done.append(message))
+    monkeypatch.setattr(context_menu, "remove", lambda: done.append("menu"))
+    monkeypatch.setattr(windows, "start_at_sign_in", lambda on, _: done.append(("sign in", on)))
+    monkeypatch.setattr(sys, "argv", ["konvert-app", "--clean-up"])
+    assert launch.main() == 0
+    assert done == [[launch.QUIT], "menu", ("sign in", False)]
