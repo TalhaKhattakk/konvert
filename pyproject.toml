@@ -23,6 +23,9 @@ dev = ["pytest"]
 [project.scripts]
 konvert = "konvert.cli:main"
 
+[project.gui-scripts]
+konvert-app = "konvert.app.launch:main"
+
 [tool.setuptools.packages.find]
 include = ["konvert*"]
 
