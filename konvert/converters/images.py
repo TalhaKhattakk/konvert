@@ -8,7 +8,7 @@ from pathlib import Path
 
 import img2pdf
 from PIL import Image, ImageOps, ImageSequence, UnidentifiedImageError
-from pillow_heif import register_heif_opener
+from pi_heif import register_heif_opener  # Reads HEIC only, so it needs no GPL encoder.
 
 from konvert.engine import ConversionError, format_of, quality, register
 

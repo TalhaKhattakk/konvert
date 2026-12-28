@@ -22,7 +22,7 @@ from konvert.converters import office
 LICENSES = (
     ("Qt and PySide6", "The window and its controls. LGPL 3"),
     ("Pillow", "Reading and saving images. MIT-CMU"),
-    ("pillow-heif and libheif", "iPhone photos. BSD 3-Clause, LGPL 3"),
+    ("pi-heif, libheif and libde265", "iPhone photos. BSD 3-Clause, LGPL 3"),
     ("PDFium and pypdfium2", "Reading PDFs. BSD 3-Clause, Apache 2.0"),
     ("img2pdf and pikepdf", "Making PDFs. LGPL 3, MPL 2.0"),
     ("python-docx", "Reading Word documents. MIT"),

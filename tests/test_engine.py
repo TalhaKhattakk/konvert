@@ -1,5 +1,6 @@
 import subprocess
 import sys
+from pathlib import Path
 
 import docx
 import pypdfium2 as pdfium
@@ -37,8 +38,10 @@ def test_every_image_pair(tmp_path, source, target):
     if source == target:
         pytest.skip("same format")
     path = tmp_path / f"in.{source}"
-    names = {"jpg": "JPEG", "heic": "HEIF"}
-    Image.new("RGB", (64, 64), (200, 30, 30)).save(path, names.get(source, source.upper()))
+    if source == "heic":  # Konvert can't write these, so there is one ready-made.
+        path.write_bytes((Path(__file__).parent / "red.heic").read_bytes())
+    else:
+        Image.new("RGB", (64, 64), (200, 30, 30)).save(path, {"jpg": "JPEG"}.get(source, source.upper()))
     result = engine.convert(path, target)
     assert result == tmp_path / f"in.{target}"
     if target == "pdf":
