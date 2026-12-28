@@ -1,6 +1,7 @@
 import subprocess
 import sys
 
+import docx
 import pypdfium2 as pdfium
 import pytest
 from PIL import Image
@@ -145,9 +146,29 @@ def test_scanned_pdf_has_no_text(photo):
         engine.convert(engine.convert(photo, "pdf"), "txt")
 
 
+def test_docx_to_text(tmp_path):
+    path = tmp_path / "notes.docx"
+    document = docx.Document()
+    document.add_paragraph("Héllo Konvert")
+    table = document.add_table(1, 2)
+    table.cell(0, 0).text, table.cell(0, 1).text = "a", "b"
+    document.add_paragraph("After")
+    document.save(str(path))
+    assert engine.convert(path, "txt").read_text("utf-8") == "Héllo Konvert\na\tb\nAfter\n"
+
+
 def test_never_overwrites(photo):
     first, second, third = (engine.convert(photo, "png") for _ in range(3))
     assert [p.name for p in (first, second, third)] == ["photo.png", "photo (1).png", "photo (2).png"]
+
+
+def test_failure_leaves_nothing_behind(tmp_path):
+    for name in ("fake.jpg", "fake.pdf", "fake.docx"):
+        (tmp_path / name).write_bytes(b"not really")
+    for name, target in (("fake.jpg", "png"), ("fake.pdf", "png"), ("fake.docx", "txt")):
+        with pytest.raises(ConversionError):
+            engine.convert(tmp_path / name, target)
+    assert len(list(tmp_path.iterdir())) == 3
 
 
 def test_helpful_refusals(tmp_path, photo):
