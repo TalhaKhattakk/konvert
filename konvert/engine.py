@@ -257,6 +257,12 @@ def combine(sources: Sequence[Path], folder: Path | None = None) -> Path:
 
 
 def _no_route_message(source: str, target: str) -> str:
+    from konvert.converters.office import OFFICE_SOURCES, office_hint
+
+    if source in OFFICE_SOURCES or target in OFFICE_SOURCES:
+        hint = office_hint()
+        if hint:
+            return hint
     if not source:
         return "This file has no extension, so Konvert can't tell what it is."
     return f"Konvert can't turn {source.upper()} into {target.upper()}."
