@@ -14,7 +14,7 @@ import winreg
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
-from konvert.app import formats, windows, window as window_module
+from konvert.app import context_menu, formats, windows, window as window_module
 from konvert.app.preferences import Preferences
 from konvert.app.window import Window
 
@@ -128,6 +128,25 @@ def test_new_selection_replaces_the_old_one(window, tmp_path, monkeypatch):
     clock[0] += 10
     window.receive([c])
     assert [row.path for row in window.rows] == [c]
+
+
+def test_context_menu_is_added_and_fully_removed():
+    base = rf"Software\KonvertTest{os.getpid()}"
+    try:
+        assert not context_menu.installed(base)
+        context_menu.install(base)
+        assert context_menu.installed(base)
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"{base}\.pdf\shell\Konvert\command") as key:
+            assert winreg.QueryValue(key, None).endswith('"%1"')
+        context_menu.remove(base)
+        assert not context_menu.installed(base)
+        with pytest.raises(FileNotFoundError):
+            winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"{base}\.pdf\shell\Konvert")
+    finally:
+        for extension in context_menu._extensions(base):
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, rf"{base}\{extension}\shell")
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, rf"{base}\{extension}")
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, base)
 
 
 def test_shortcuts_need_two_modifiers_and_a_real_key():

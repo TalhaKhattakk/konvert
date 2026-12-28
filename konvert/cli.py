@@ -16,6 +16,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("-o", "--out", metavar="FOLDER", type=Path, help="where to save (default: next to the original)")
     parser.add_argument("-q", "--quality", choices=engine.QUALITIES, default="balanced", help="image quality")
     parser.add_argument("--combine", action="store_true", help="put several images into one PDF")
+    menu = parser.add_mutually_exclusive_group()
+    menu.add_argument("--install-menu", action="store_true", help="add Konvert to the right-click menu")
+    menu.add_argument("--remove-menu", action="store_true", help="remove Konvert from the right-click menu")
     return parser
 
 
@@ -25,6 +28,17 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(errors="replace")
     parser = _parser()
     args = parser.parse_args(argv)
+
+    if args.install_menu or args.remove_menu:
+        from konvert.app import context_menu
+
+        if args.install_menu:
+            context_menu.install()
+            print('Added "Convert with Konvert" to the right-click menu.')
+        else:
+            context_menu.remove()
+            print("Removed Konvert from the right-click menu.")
+        return 0
 
     if not args.files:
         parser.print_help()
