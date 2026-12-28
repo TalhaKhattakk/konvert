@@ -26,6 +26,9 @@ konvert = "konvert.cli:main"
 [tool.setuptools.packages.find]
 include = ["konvert*"]
 
+[tool.setuptools.package-data]
+konvert = ["assets/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["office: drives the real Microsoft Office or LibreOffice (slow)"]
