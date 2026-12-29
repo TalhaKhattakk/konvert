@@ -146,16 +146,6 @@ pytest                    # Also drives the real Word, Excel and PowerPoint
 
 ### How it's built
 
-```mermaid
-flowchart LR
-    A[Shortcut, right-click<br>or drag and drop] --> B[Window]
-    B --> E[Engine]
-    C[Command line] --> E
-    E --> F[Images]
-    E --> G[PDF]
-    E --> H[Office]
-```
-
 The engine knows nothing about how it was started. Each converter says which formats it reads and writes, and the engine finds the shortest route between two formats, such as DOCX to PDF to PNG.
 
 | Path | What's there |
