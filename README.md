@@ -1,90 +1,199 @@
+<div align="center">
+
+<img src="docs/images/icon.png" width="96" alt="">
+
 # Konvert
 
-Select a file, press a shortcut, get another format. Everything happens on your
-PC; no file is ever uploaded.
+**Select a file, press a shortcut, get another format.**
 
-## Download
+A small, private file converter for Windows.<br>
+Photos, PDFs, Word, Excel and PowerPoint, all converted on your own PC.
 
-**[Download Konvert for Windows](https://github.com/TalhaKhattakk/konvert/releases/latest/download/Konvert-Setup.exe)**
-and open it. It needs 64-bit Windows 10 (1809 or later) or Windows 11, and no
-administrator password.
+[![Latest release](https://img.shields.io/github/v/release/TalhaKhattakk/konvert?label=release&color=0071E3)](https://github.com/TalhaKhattakk/konvert/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/TalhaKhattakk/konvert/build.yml?branch=main&label=build)](https://github.com/TalhaKhattakk/konvert/actions/workflows/build.yml)
+![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0071E3)
+![Python 3.11 or later](https://img.shields.io/badge/Python-3.11%2B-0071E3)
 
-Windows may say it protected your PC, because Konvert isn't code-signed yet. Choose
-**More info**, then **Run anyway**. To remove Konvert, uninstall it from Windows
-Settings like any other app.
+### [Download for Windows](https://github.com/TalhaKhattakk/konvert/releases/latest/download/Konvert-Setup.exe)
 
-## Use it
+[Features](#features) · [Using Konvert](#using-konvert) · [Formats](#supported-formats) · [Questions](#questions) · [Development](#development)
 
-Open Konvert, then do any of these:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-dark.png">
+  <img src="docs/images/window-light.png" alt="Konvert in three steps: drop files on the window, pick a format, and get the converted files">
+</picture>
 
-- Select files in Explorer and press **Ctrl+Alt+K**
-- Drop files on the window, or click it to choose some
-- Right-click a file and pick **Convert with Konvert** (on Windows 11 it is under
-  *Show more options*). Turn this on in Settings, under General.
+</div>
 
-Closing the window leaves Konvert running by the clock so the shortcut keeps
-working. Results are saved next to the original, and nothing is ever overwritten.
+## Features
 
-## Settings
+- **Works from anywhere.** Select files in Explorer or on the desktop and press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>K</kbd>. You can also drag and drop, or use the right-click menu.
+- **Private.** Files are converted on your PC and never uploaded. No account, no ads, no tracking.
+- **Safe.** Originals are never changed, and existing files are never overwritten.
+- **Handles many files at once.** Convert a whole selection together, or combine several images into one PDF.
+- **Easy to understand.** You only see formats your files can become, each with a plain explanation of what it's good for.
+- **Looks at home.** A clean window that follows your light or dark setting.
 
-Open them with the gear, **Ctrl+,** or the icon by the clock.
+## Installation
 
-- **General:** light or dark, open at sign-in, right-click menu, reset
-- **Shortcut:** change the keys, or turn the shortcut off
-- **Saving:** next to the original or in one folder, and image quality
-- **How It Works:** a short guide and answers to common questions
-- **About:** version, and whether Microsoft Office or LibreOffice was found
+1. Download [**Konvert-Setup.exe**](https://github.com/TalhaKhattakk/konvert/releases/latest/download/Konvert-Setup.exe).
+2. Open it and follow the steps. It doesn't need an administrator password.
+3. Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>K</kbd> with a file selected, or open Konvert from the Start menu.
 
-## What it converts
+> [!NOTE]
+> Windows may say it protected your PC, because Konvert isn't code-signed yet. Choose **More info**, then **Run anyway**. Each [release](https://github.com/TalhaKhattakk/konvert/releases) lists a SHA-256 checksum, so you can check your download.
+
+**You need** 64-bit Windows 10 (version 1809 or later) or Windows 11. Word, Excel and PowerPoint files also need Microsoft Office or [LibreOffice](https://www.libreoffice.org/), which is free.
+
+**To remove Konvert,** uninstall it from Windows Settings like any other app. Its right-click menu entry goes too.
+
+## Using Konvert
+
+| To start | Do this |
+|---|---|
+| **With the shortcut** | Select files in Explorer or on the desktop, then press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>K</kbd> |
+| **By dragging** | Drop files on the window, or click it to choose them |
+| **By right-clicking** | Choose **Convert with Konvert**. On Windows 11 it's under **Show more options** |
+
+Then pick a format and press **Convert**. New files are saved next to the originals, unless you choose another folder in Settings.
+
+Closing the window leaves Konvert running by the clock, so the shortcut keeps working. To quit, right-click its icon there.
+
+### Settings
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.png">
+  <img src="docs/images/settings-light.png" alt="The Shortcut and How It Works pages in Konvert's settings">
+</picture>
+
+Open them with the gear, or press <kbd>Ctrl</kbd> <kbd>,</kbd>.
+
+| Page | What you can do |
+|---|---|
+| **General** | Choose light or dark, open Konvert when you sign in, and turn the right-click menu on or off |
+| **Shortcut** | Change the keys, or turn the shortcut off |
+| **Saving** | Save next to the original or in one folder, and set the image quality |
+| **How It Works** | Read a short guide and answers to common questions |
+| **About** | See the version, and whether Office or LibreOffice was found |
+
+## Supported formats
 
 | From | To |
 |---|---|
-| JPG, PNG, WEBP, GIF, TIFF, BMP, ICO, HEIC | Each other (except to HEIC), and PDF |
-| Several images | One PDF |
-| PDF | PNG, JPG, WEBP, TXT |
-| PDF | DOCX, with Word (see below) |
-| DOCX, DOC, RTF, ODT | PDF, DOCX, ODT, images, TXT |
-| XLSX, XLS, ODS, PPTX, PPT, ODP | PDF, images, TXT |
+| **Images:** JPG, PNG, WEBP, GIF, TIFF, BMP, ICO | Each other, and PDF |
+| **iPhone photos:** HEIC | JPG, PNG, WEBP, GIF, TIFF, BMP, ICO, PDF |
+| **Several images** | One PDF, a page each |
+| **PDF** | JPG, PNG or WEBP (a picture of each page), TXT, and [DOCX](#why-cant-i-turn-a-pdf-into-word) |
+| **Word:** DOCX, DOC, RTF, ODT | PDF, DOCX, ODT, TXT, JPG, PNG, WEBP |
+| **Excel:** XLSX, XLS, ODS | PDF, TXT, JPG, PNG, WEBP |
+| **PowerPoint:** PPTX, PPT, ODP | PDF, TXT, JPG, PNG, WEBP |
 
-Word, Excel and PowerPoint files need Microsoft Office or LibreOffice.
+## Questions
 
-**PDF to DOCX** uses Word, which first shows a message saying it will convert your
-PDF. Open any PDF in Word once and tick *Don't show this message again*; Konvert
-then offers DOCX for PDFs.
+#### Are my files uploaded anywhere?
+
+No. Konvert does all the work on your PC and works without an internet connection.
+
+#### Why can't I turn a PDF into Word?
+
+Konvert uses Microsoft Word for this, and Word stops to show a message whenever it opens a PDF. Open any PDF in Word once and tick **Don't show this message again**. Konvert will then offer DOCX for PDFs.
+
+#### Why does it say my PDF has no text?
+
+It's probably a scan, which is a picture of a page. Konvert can't read words in pictures yet.
+
+#### The shortcut doesn't work. What can I do?
+
+Another app may be using the same keys. Open **Settings**, then **Shortcut**: Konvert tells you if that's the case, and you can choose different keys. Konvert also has to be running, so consider turning on **Open when I sign in**.
+
+#### Something else went wrong
+
+[Open an issue](https://github.com/TalhaKhattakk/konvert/issues) and say which format you converted from and to, and what message you saw.
 
 ## Command line
 
-For this, install Konvert with Python (see Develop).
+Install Konvert with Python, as described in [Development](#development), to use it in a terminal or script:
 
-```
+```powershell
 konvert photo.heic --to jpg
 konvert a.png b.png --to pdf --combine
 konvert slides.pdf --to jpg --quality best
-konvert report.docx            # lists the formats it can become
+konvert report.docx --to pdf --out C:\Converted
+konvert report.docx    # Lists the formats it can become
 ```
 
-## Develop
+## Development
 
-```
+You need Windows and Python 3.11 or later.
+
+```powershell
+git clone https://github.com/TalhaKhattakk/konvert.git
+cd konvert
 python -m venv .venv
-.venv\Scripts\pip install -e .[dev]
-.venv\Scripts\pytest -m "not office"   # quick
-.venv\Scripts\pytest                   # also drives the real Office apps
+.venv\Scripts\activate
+pip install -e .[dev]
+konvert-app
 ```
 
-Start the app with `konvert-app`.
+If PowerShell blocks `activate`, run `Set-ExecutionPolicy -Scope Process Bypass` first. It only affects that window.
 
-To build the installer, get [Inno Setup 6](https://jrsoftware.org/isinfo.php), then:
+### Tests
 
+```powershell
+pytest -m "not office"    # Quick
+pytest                    # Also drives the real Word, Excel and PowerPoint
 ```
-.venv\Scripts\pip install -e .[build]
-.venv\Scripts\python tools\build.py
+
+### How it's built
+
+```mermaid
+flowchart LR
+    A[Shortcut, right-click<br>or drag and drop] --> B[Window]
+    B --> E[Engine]
+    C[Command line] --> E
+    E --> F[Images]
+    E --> G[PDF]
+    E --> H[Office]
 ```
 
-To publish a new version, change `__version__` in `konvert/__init__.py`, commit, and
-push a tag with the same number, such as `v0.2.0`. GitHub builds and releases it.
+The engine knows nothing about how it was started. Each converter says which formats it reads and writes, and the engine finds the shortest route between two formats, such as DOCX to PDF to PNG.
 
-- `konvert/engine.py` finds and runs conversions; it knows nothing about the window.
-- `konvert/converters/` holds the converters. To add a format, write a function and
-  mark it with `@register(sources, targets)`.
-- `konvert/app/` is the window, hotkey, tray icon and right-click menu.
+| Path | What's there |
+|---|---|
+| [`konvert/engine.py`](konvert/engine.py) | Finds and runs conversions, and saves the results safely |
+| [`konvert/converters/`](konvert/converters) | One file for each kind of format |
+| [`konvert/app/`](konvert/app) | The window, settings, shortcut, tray icon and right-click menu |
+| [`installer/`](installer) | The Windows installer |
+| [`tools/`](tools) | Scripts that build the app, its icon and these screenshots |
+
+To add a format, write a function that saves its results in `folder`, and register it:
+
+```python
+@register({"svg"}, {"png"})
+def svg_to_png(source: Path, folder: Path, target: str) -> list[Path]:
+    ...
+```
+
+Import its file in [`konvert/converters/__init__.py`](konvert/converters/__init__.py), and the window and command line both offer it. For a new input format, turn the right-click menu off and on again to add it there.
+
+### Building the installer
+
+Install [Inno Setup 6](https://jrsoftware.org/isinfo.php), then run:
+
+```powershell
+pip install -e .[build]
+python tools\build.py
+```
+
+This makes `dist\Konvert-Setup.exe`.
+
+### Releasing a new version
+
+1. Change `__version__` in [`konvert/__init__.py`](konvert/__init__.py) and commit it.
+2. Push a tag with the same number, such as `v0.2.0`.
+
+GitHub then tests it, builds the installer on a clean PC and publishes the release.
+
+## Built with
+
+[Qt for Python](https://doc.qt.io/qtforpython-6/), [Pillow](https://python-pillow.org/), [pi-heif](https://github.com/bigcat88/pillow_heif), [pypdfium2](https://github.com/pypdfium2-team/pypdfium2), [img2pdf](https://gitlab.mister-muffin.de/josch/img2pdf) and [python-docx](https://github.com/python-openxml/python-docx). Their licences are in the `licenses` folder of the installed app.
