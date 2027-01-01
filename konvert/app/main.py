@@ -7,15 +7,17 @@ import threading
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QDir, QLockFile, QObject
-from PySide6.QtGui import QAction, QIcon
+from PySide6.QtCore import QDir, QLockFile, QObject, QUrl
+from PySide6.QtGui import QAction, QDesktopServices, QIcon
 from PySide6.QtNetwork import QLocalServer
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from konvert import engine
 from konvert.app import context_menu, explorer, launch, theme, windows
+from konvert.app.instant import InstantConvert
 from konvert.app.preferences import Preferences
 from konvert.app.settings_window import SettingsWindow
+from konvert.app.updates import Updates, is_newer
 from konvert.app.window import Window
 
 
@@ -32,8 +34,15 @@ class Konvert(QObject):
         self.settings_window: SettingsWindow | None = None
 
         self.hotkey = windows.Hotkey(self.convert_selection)
-        app.installNativeEventFilter(self.hotkey)
-        self._apply_hotkey()
+        self.instant_hotkey = windows.Hotkey(self.convert_instantly, 1)
+        for hotkey in (self.hotkey, self.instant_hotkey):
+            app.installNativeEventFilter(hotkey)
+        self._apply_hotkeys()
+
+        self.instant = InstantConvert(self.preferences, self)
+        self.instant.message.connect(self._notify)
+        self.instant.finished.connect(self._instantly_converted)
+        self._message_clicked = None
 
         self.server = QLocalServer(self)
         self.server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
@@ -44,20 +53,27 @@ class Konvert(QObject):
     def _preference_changed(self, name: str) -> None:
         if name == "appearance":
             theme.set_appearance(self.preferences["appearance"])
-        elif name in ("hotkey", "hotkey_on"):
-            self._apply_hotkey()
+        elif name in ("hotkey", "hotkey_on", "instant_hotkey", "instant_on"):
+            self._apply_hotkeys()
+        elif name == "updates":
+            self.updates.set_automatic(self.preferences["updates"] == "on")
 
-    def _apply_hotkey(self) -> None:
-        shortcut = self.preferences["hotkey"]
+    def _apply_hotkeys(self) -> None:
+        # Let go of both first, so that swapping them works.
+        self.hotkey.release()
+        self.instant_hotkey.release()
         if self.preferences["hotkey_on"]:
-            self.hotkey.set(shortcut)
-        else:
-            self.hotkey.release()
-        self.window.set_shortcut(shortcut if self.hotkey.active else None)
+            self.hotkey.set(self.preferences["hotkey"])
+        if self.preferences["instant_on"]:
+            self.instant_hotkey.set(self.preferences["instant_hotkey"])
+        self.window.set_shortcut(self.preferences["hotkey"] if self.hotkey.active else None)
 
     def show_settings(self, page: str = "general") -> None:
         if self.settings_window is None:
-            self.settings_window = SettingsWindow(self.preferences, self.hotkey, self.app.windowIcon())
+            self.settings_window = SettingsWindow(
+                self.preferences, {"hotkey": self.hotkey, "instant_hotkey": self.instant_hotkey}, self.updates,
+                self.app.windowIcon(),
+            )
         self.settings_window.show_page(page)
 
     def _build_tray(self) -> None:
@@ -76,7 +92,35 @@ class Konvert(QObject):
         self.tray.setToolTip("Konvert")
         self.tray.setContextMenu(self.menu)
         self.tray.activated.connect(self._tray_clicked)
+        self.tray.messageClicked.connect(lambda: self._message_clicked and self._message_clicked())
         self.tray.show()
+
+        self.updates = Updates(self)
+        self.updates.found.connect(self._new_version)
+        self.updates.set_automatic(self.preferences["updates"] == "on")
+        self.window.converted.connect(self._ask_about_updates)
+
+    def _notify(self, title: str, details: str, clicked=None) -> None:
+        self._message_clicked = clicked
+        self.tray.showMessage(title, details, self.app.windowIcon())
+
+    def _ask_about_updates(self) -> None:
+        # Wait until Konvert has been useful once. Until the answer is yes, nothing goes online.
+        if self.preferences["updates"] == "ask":
+            self.window.make_offer("Tell you about new versions?", "Yes", self._answer_updates)
+
+    def _answer_updates(self, yes: bool) -> None:
+        self.preferences["updates"] = "on" if yes else "off"
+
+    def _new_version(self, version: str, page: str) -> None:
+        def open_page(yes: bool = True) -> None:
+            if yes:
+                QDesktopServices.openUrl(QUrl(page))
+
+        self.window.make_offer(f"Konvert {version} is available", "Download", open_page)
+        if is_newer(version, self.preferences["told_about"] or "0"):
+            self.preferences["told_about"] = version
+            self._notify("A new version of Konvert", f"Click to download version {version}.", open_page)
 
     def _tray_clicked(self, reason) -> None:
         if reason == QSystemTrayIcon.ActivationReason.Trigger:
@@ -114,22 +158,39 @@ class Konvert(QObject):
         self.window.receive(paths)
         self.window.present()
 
+    def convert_instantly(self) -> None:
+        paths = explorer.selected_files()
+        if not paths:
+            self._notify("No files selected", f"Select files in Explorer, then press {self.preferences['instant_hotkey']}.")
+        elif not self.instant.convert(paths):
+            # Nothing to repeat yet for this kind of file, so let the user choose once.
+            self.window.receive(paths)
+            self.window.present()
+
+    def _instantly_converted(self, results: list[Path]) -> None:
+        if not results:
+            return
+        self._message_clicked = lambda: windows.show_in_explorer(results[-1])
+        if self.preferences["open_folder"]:
+            windows.show_in_explorer(results[-1])
+
     def _window_closed(self) -> None:
         if not self.preferences["background"] or not QSystemTrayIcon.isSystemTrayAvailable():
             self.quit()
         elif not self.preferences["explained_tray"]:
             self.preferences["explained_tray"] = True
-            self.tray.showMessage(
+            self._notify(
                 "Konvert is still running",
                 "Click its icon by the clock to open it, or right-click the icon to quit.",
-                self.app.windowIcon(),
             )
 
     def quit(self) -> None:
-        if self.window.worker:
-            self.window.worker.requestInterruption()
-            self.window.worker.wait()  # Finish the current file rather than cut it off.
+        for worker in (self.window.worker, self.instant.worker):
+            if worker:
+                worker.cancel()
+                worker.wait()
         self.hotkey.release()
+        self.instant_hotkey.release()
         self.server.close()
         self.tray.hide()
         self.app.quit()

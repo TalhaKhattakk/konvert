@@ -652,7 +652,7 @@ class FileRow(QWidget):
         self.setToolTip(str(path))
         self.first = False
         self._thumbnail: QPixmap | None = None
-        self._state = "ready"
+        self.state = "ready"
         try:
             self._detail = readable_size(path.stat().st_size)
         except OSError:
@@ -669,8 +669,8 @@ class FileRow(QWidget):
         self.update()
 
     def set_state(self, state: str, detail: str | None = None) -> None:
-        """`state` is ready, waiting, working, done or failed."""
-        self._state = state
+        """`state` is ready, waiting, working, done, failed or stopped."""
+        self.state = state
         if detail is not None:
             self._detail = detail
         self._remove.setVisible(state == "ready")
@@ -715,19 +715,19 @@ class FileRow(QWidget):
         name = painter.fontMetrics().elidedText(self.path.name, Qt.TextElideMode.ElideMiddle, width)
         painter.drawText(QRectF(62, 11, width, 20), left, name)
         painter.setFont(theme.font(12))
-        painter.setPen(colors.error if self._state == "failed" else colors.secondary)
+        painter.setPen(colors.error if self.state == "failed" else colors.secondary)
         detail = painter.fontMetrics().elidedText(self._detail, Qt.TextElideMode.ElideRight, width)
         painter.drawText(QRectF(62, 31, width, 18), left, detail)
 
         spot = QPointF(self.width() - 26, self.height() / 2)
-        if self._state == "working":
+        if self.state == "working":
             painter.setPen(QPen(colors.link, 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             painter.drawArc(QRectF(spot.x() - 8, spot.y() - 8, 16, 16), -self._angle * 16, 270 * 16)
-        elif self._state in ("done", "failed"):
+        elif self.state in ("done", "failed"):
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(colors.success if self._state == "done" else colors.error)
+            painter.setBrush(colors.success if self.state == "done" else colors.error)
             painter.drawEllipse(spot, 10, 10)
-            if self._state == "done":
+            if self.state == "done":
                 draw_check(painter, spot, 8, QColor("white"))
             else:
                 draw_cross(painter, spot, 6, colors.card if colors.dark else QColor("white"), 2)

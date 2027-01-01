@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QThreadPool, QTimer, Signal
@@ -16,21 +16,19 @@ from PySide6.QtWidgets import (
 
 from konvert import engine
 from konvert.app import theme, windows
+from konvert.app.formats import IMAGES, describe
+from konvert.app.instant import count
+from konvert.app.preferences import Preferences
 from konvert.app.widgets import (
     Card, DropZone, FileRow, FormatChip, IconButton, KeyCaps, LinkButton, PrimaryButton, SoftButton, Steps,
     Switch, ThumbnailJob,
 )
-from konvert.app.formats import IMAGES, describe
-from konvert.app.preferences import Preferences
 from konvert.app.worker import Worker
+from konvert.converters import office
 
 CHIPS_PER_ROW = 4
 VISIBLE_ROWS = 3.5  # The half row shows there is more to scroll to.
 BATCH_SECONDS = 1.5  # Files sent from Explorer this close together belong to one selection.
-
-
-def count(number: int, noun: str = "file") -> str:
-    return f"{number} {noun}{'' if number == 1 else 's'}"
 
 
 def natural_order(path: Path) -> list:
@@ -40,6 +38,7 @@ def natural_order(path: Path) -> list:
 
 class Window(QWidget):
     closed = Signal()
+    converted = Signal()  # A conversion ended.
     open_settings = Signal(str)  # Which page to show.
 
     def __init__(self, preferences: Preferences):
@@ -53,6 +52,8 @@ class Window(QWidget):
         self._jobs: list[ThumbnailJob] = []
         self._waiting: list[Path] = []
         self._last_arrival = 0.0
+        self._shortcut: str | None = None
+        self._offer_answer: Callable[[bool], None] | None = None
 
         self.setWindowTitle("Konvert")
         self.setFixedSize(440, 650)
@@ -99,6 +100,19 @@ class Window(QWidget):
         tip_layout.setContentsMargins(16, 0, 16, 0)
         tip_layout.addWidget(self.tip_text, 1)
         tip_layout.addWidget(self.tip_keys)
+        # Takes the tip's place to ask about, or announce, new versions.
+        self.offer = Card()
+        self.offer.setFixedHeight(56)
+        self.offer_text = self._label("", 13)
+        self.offer_yes, self.offer_no = SoftButton(), SoftButton("Not now")
+        self.offer_yes.clicked.connect(lambda: self._answer_offer(True))
+        self.offer_no.clicked.connect(lambda: self._answer_offer(False))
+        offer_layout = QHBoxLayout(self.offer)
+        offer_layout.setContentsMargins(16, 0, 12, 0)
+        offer_layout.addWidget(self.offer_text, 1)
+        offer_layout.addWidget(self.offer_no)
+        offer_layout.addWidget(self.offer_yes)
+        self.offer.hide()
         empty = QWidget()
         layout = QVBoxLayout(empty)
         layout.setContentsMargins(20, 0, 20, 20)
@@ -108,6 +122,7 @@ class Window(QWidget):
         layout.addWidget(Steps())
         layout.addSpacing(12)
         layout.addWidget(self.tip)
+        layout.addWidget(self.offer)
 
         # Files added.
         self.list = QWidget()
@@ -152,6 +167,13 @@ class Window(QWidget):
         self.combine.setChecked(self.preferences["combine"])
         self.action = PrimaryButton()
         self.action.clicked.connect(self._act)
+        self.word_link = LinkButton("Need a Word document? Turn it on in Settings")
+        self.word_link.setFont(theme.font(13))
+        self.word_link.setFixedWidth(self.word_link.sizeHint().width() - 16)  # Line up with the text above.
+        self.word_link.clicked.connect(lambda: self.open_settings.emit("general"))
+        self.cancel_button = SoftButton("Cancel", 48)
+        self.cancel_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.cancel_button.clicked.connect(self.cancel)
         self.more_button = SoftButton("Convert More Files", 48)
         self.more_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.more_button.clicked.connect(self.clear)
@@ -172,11 +194,13 @@ class Window(QWidget):
         layout.addWidget(self.chips)
         layout.addSpacing(8)
         layout.addWidget(self.about_format)
+        layout.addWidget(self.word_link, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addSpacing(12)
         layout.addWidget(self.combine)
         layout.addSpacing(10)
         layout.addWidget(self.action)
         layout.addSpacing(8)
+        layout.addWidget(self.cancel_button)
         layout.addWidget(self.more_button)
         layout.addWidget(self.place, 0, Qt.AlignmentFlag.AlignHCenter)
 
@@ -205,7 +229,10 @@ class Window(QWidget):
         for child in self.findChildren(QWidget):
             child.update()
 
-    def refresh_preferences(self, *_args) -> None:
+    def refresh_preferences(self, name: str = "") -> None:
+        if name == "pdf_to_word" and self.state == "ready":
+            self._offer_formats()
+            self._refresh_action()
         folder = self.preferences.output_folder
         self.place.setText(f"Saves in {folder.name or folder}" if folder else "Saves next to the original")
         self.place.setToolTip(str(folder) if folder else "Click to save somewhere else")
@@ -214,9 +241,27 @@ class Window(QWidget):
 
     def set_shortcut(self, shortcut: str | None) -> None:
         """Show the shortcut on the first screen, or None when it isn't working."""
-        self.tip.setVisible(shortcut is not None)
+        self._shortcut = shortcut
         if shortcut:
             self.tip_keys.set_shortcut(shortcut)
+        self._show_tip()
+
+    def make_offer(self, text: str, yes: str, answer: Callable[[bool], None]) -> None:
+        """Ask something at the bottom of the first screen."""
+        self._offer_answer = answer
+        self.offer_text.setText(text)
+        self.offer_yes.setText(yes)
+        self.offer_yes.updateGeometry()
+        self._show_tip()
+
+    def _answer_offer(self, yes: bool) -> None:
+        answer, self._offer_answer = self._offer_answer, None
+        self._show_tip()
+        answer(yes)
+
+    def _show_tip(self) -> None:
+        self.offer.setVisible(self._offer_answer is not None)
+        self.tip.setVisible(self._offer_answer is None and self._shortcut is not None)
 
     # --- Files ------------------------------------------------------------
 
@@ -358,6 +403,9 @@ class Window(QWidget):
         self.chips.setVisible(ready)
         self.list_actions.setVisible(ready)
         self.about_format.setVisible(ready)
+        self.cancel_button.setVisible(state == "busy")
+        self.cancel_button.setEnabled(True)
+        self.cancel_button.setText("Cancel")
         self.more_button.setVisible(state == "done")
         self.place.setVisible(ready)
         if ready:
@@ -365,6 +413,7 @@ class Window(QWidget):
             self._refresh_action()
         else:
             self.combine.hide()
+            self.word_link.hide()
         if state == "empty":
             self.title.setText("Konvert")
             self.drop_zone.set_problem("")
@@ -376,6 +425,7 @@ class Window(QWidget):
         )
         sources = {engine.format_of(row.path) for row in self.rows}
         self.about_format.setText(describe(target, sources) if target else "")
+        self.word_link.setVisible(sources == {"pdf"} and office.word_can_open_pdfs() and not office.word_opens_pdfs())
         self.action.stop_progress()
         self.action.setEnabled(target is not None)
         self.action.setText(f"Convert to {target.upper()}" if target else "Convert")
@@ -411,7 +461,8 @@ class Window(QWidget):
         self.action.setText("Combining" if self._combining else f"1 of {len(paths)}")
 
         self.worker = Worker(
-            paths, target, self._combining, self.preferences.output_folder, self.preferences["quality"], self
+            [(path, target) for path in paths], self._combining, self.preferences.output_folder,
+            self.preferences["quality"], self,
         )
         self.worker.started_file.connect(self._on_started)
         self.worker.converted.connect(self._on_converted)
@@ -419,6 +470,12 @@ class Window(QWidget):
         self.worker.failed.connect(self._on_failed)
         self.worker.finished.connect(self._on_finished)
         self.worker.start()
+
+    def cancel(self) -> None:
+        if self.worker:
+            self.worker.cancel()
+            self.cancel_button.setEnabled(False)
+            self.cancel_button.setText("Stopping")
 
     def _on_started(self, index: int) -> None:
         if self._combining:
@@ -451,24 +508,32 @@ class Window(QWidget):
         self.action.slide_to(1.0 if self._combining else self._finished / len(self.rows))
 
     def _on_finished(self) -> None:
+        self._cancelled = self.worker.cancelled and self._finished < (1 if self._combining else len(self.rows))
         self.worker = None
+        for row in self.rows:
+            if row.state in ("waiting", "working"):
+                row.set_state("stopped", "Cancelled")
         QTimer.singleShot(400, self._show_done)  # Let the bar reach the end.
 
     def _show_done(self) -> None:
         self._show_state("done")
         self.action.stop_progress()
         self.action.setEnabled(True)
-        done = len(self.rows) - self.failures
-        if not self.results:
+        done = sum(row.state == "done" for row in self.rows)
+        if self._cancelled:
+            self.title.setText("Cancelled")
+            self.action.setText("Show in Folder" if self.results else "Try Again")
+        elif not self.results:
             self.title.setText("Couldn't convert")
             self.action.setText("Try Again")
         else:
             self.title.setText("Done" if not self.failures else f"{done} of {len(self.rows)} done")
             self.action.setText("Show in Folder")
-            if self.preferences["open_folder"]:
-                windows.show_in_explorer(self.results[-1])
+        if self.results and self.preferences["open_folder"]:
+            windows.show_in_explorer(self.results[-1])
         if self._waiting:
             self.notice.setText(f"{count(len(self._waiting))} waiting.")
+        self.converted.emit()
 
     # --- Window -------------------------------------------------------------
 

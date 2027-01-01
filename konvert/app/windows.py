@@ -90,10 +90,12 @@ def parse_shortcut(shortcut: str) -> tuple[int, int] | None:
 class Hotkey(QAbstractNativeEventFilter):
     """A shortcut that works everywhere in Windows."""
 
-    _ID, _WM_HOTKEY = 0x4B4F, 0x0312
+    _WM_HOTKEY = 0x0312
 
-    def __init__(self, action: Callable[[], None]):
+    def __init__(self, action: Callable[[], None], number: int = 0):
+        """Each shortcut in the app needs its own `number`."""
         super().__init__()
+        self._ID = 0x4B4F + number
         self._action = action
         self.active = False
 

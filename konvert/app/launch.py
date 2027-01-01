@@ -45,10 +45,16 @@ def quit_running() -> None:
 def clean_up() -> None:
     """Undo everything Konvert added to Windows. The uninstaller runs this."""
     from konvert.app import context_menu, windows
+    from konvert.app.preferences import Preferences
+    from konvert.converters import office
 
     quit_running()
     context_menu.remove()
     windows.start_at_sign_in(False, "")
+    preferences = Preferences()
+    if preferences["pdf_to_word"]:
+        office.let_word_open_pdfs(False)
+        preferences["pdf_to_word"] = False
 
 
 def main() -> int:

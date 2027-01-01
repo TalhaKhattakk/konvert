@@ -11,6 +11,11 @@ DEFAULTS = {
     "background": True,  # Keep running by the clock when the window is closed.
     "hotkey_on": True,
     "hotkey": "Ctrl+Alt+K",
+    "instant_on": True,
+    "instant_hotkey": "Ctrl+Alt+Shift+K",
+    "updates": "ask",  # ask, on or off. Nothing goes online until it's on.
+    "told_about": "",  # The newest version already announced.
+    "pdf_to_word": False,  # Konvert changed Word's setting, so it should change it back.
     "save_to_folder": False,  # False saves next to the original.
     "folder": "",
     "open_folder": False,  # Show the result in Explorer when done.
