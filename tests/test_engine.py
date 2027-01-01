@@ -1,5 +1,6 @@
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import docx
@@ -172,6 +173,22 @@ def test_failure_leaves_nothing_behind(tmp_path):
         with pytest.raises(ConversionError):
             engine.convert(tmp_path / name, target)
     assert len(list(tmp_path.iterdir())) == 3
+
+
+def test_cancelling_leaves_nothing_behind(photo, logo):
+    pdf = engine.combine([photo, logo])
+    before = set(photo.parent.iterdir())
+    event = threading.Event()
+    event.set()
+    token = engine.cancelling.set(event)
+    try:
+        for job in (lambda: engine.convert(photo, "png"), lambda: engine.convert(pdf, "jpg"),
+                    lambda: engine.combine([photo, logo])):
+            with pytest.raises(engine.Cancelled):
+                job()
+    finally:
+        engine.cancelling.reset(token)
+    assert set(photo.parent.iterdir()) == before
 
 
 def test_helpful_refusals(tmp_path, photo):

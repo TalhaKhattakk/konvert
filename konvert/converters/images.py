@@ -10,7 +10,7 @@ import img2pdf
 from PIL import Image, ImageOps, ImageSequence, UnidentifiedImageError
 from pi_heif import register_heif_opener  # Reads HEIC only, so it needs no GPL encoder.
 
-from konvert.engine import ConversionError, format_of, quality, register
+from konvert.engine import ConversionError, format_of, quality, register, stop_if_cancelled
 
 register_heif_opener()
 
@@ -136,7 +136,10 @@ def _pdf_pages(source: Path) -> list[bytes]:
 
 
 def images_to_pdf(sources: Sequence[Path], output: Path) -> Path:
-    pages = [page for source in sources for page in _pdf_pages(source)]
+    pages = []
+    for source in sources:
+        stop_if_cancelled()
+        pages += _pdf_pages(source)
     output.write_bytes(img2pdf.convert(pages, layout_fun=_page_layout))
     return output
 

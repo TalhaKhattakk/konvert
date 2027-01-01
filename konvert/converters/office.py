@@ -7,12 +7,15 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import traceback
 from collections.abc import Callable
+from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import lru_cache
 from pathlib import Path
 
-from konvert.engine import ConversionError, register
+from konvert.engine import Cancelled, ConversionError, cancelling, register
 
 WORD = {"docx", "doc", "rtf", "odt"}
 EXCEL = {"xlsx", "xls", "ods"}
@@ -21,6 +24,9 @@ OFFICE_SOURCES = WORD | EXCEL | POWERPOINT
 
 OFFICE_TIMEOUT = 180  # Seconds.
 _PROGRAMS = {"Word": "winword.exe", "Excel": "excel.exe", "PowerPoint": "powerpnt.exe"}
+_PDF_HELPER = "pdfreflow.exe"  # Word starts this to read a PDF, and it outlives a Word that is stopped.
+_NO_PDF_MESSAGE = "DisableConvertPdfWarning"
+_MAIN_WINDOWS = {"OpusApp", "XLMAIN", "PPTFrameClass"}  # What Office calls the windows people work in.
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _DISABLE_MACROS = 3  # msoAutomationSecurityForceDisable
 # Given to every file: ignored if there is no password, and makes a protected
@@ -44,22 +50,58 @@ def has_office(app: str) -> bool:
         return False
 
 
+@lru_cache
+def _word_options() -> str | None:
+    """Where the installed Word keeps its options. None if it can't open PDFs."""
+    if not has_office("Word"):
+        return None
+    import winreg
+
+    try:
+        version = int(winreg.QueryValue(winreg.HKEY_CLASSES_ROOT, r"Word.Application\CurVer").rpartition(".")[2])
+    except (OSError, ValueError):
+        return None
+    return rf"Software\Microsoft\Office\{version}.0\Word\Options" if version >= 15 else None
+
+
+def word_can_open_pdfs() -> bool:
+    """Whether this Word is new enough (2013 or later), whatever its settings."""
+    return _word_options() is not None
+
+
 def word_opens_pdfs() -> bool:
     """Whether Word will open a PDF without stopping to show a message.
 
     Word explains that it "will now convert your PDF" and waits for a click,
     even when alerts are off. Ticking "Don't show this message again" there
-    sets the value read here. Konvert never changes it.
+    sets the value read here, and so does `let_word_open_pdfs`.
     """
-    if not has_office("Word"):
+    if not word_can_open_pdfs():
         return False
     import winreg
 
     try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Office\16.0\Word\Options") as key:
-            return winreg.QueryValueEx(key, "DisableConvertPdfWarning")[0] == 1
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _word_options()) as key:
+            return winreg.QueryValueEx(key, _NO_PDF_MESSAGE)[0] == 1
     except OSError:
         return False
+
+
+def let_word_open_pdfs(on: bool) -> None:
+    """Turn Word's message off, or back on. Only call this when the user asks:
+    it's Word's own setting, so it also applies when they open PDFs in Word."""
+    import winreg
+
+    if not word_can_open_pdfs():
+        return
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _word_options()) as key:
+        if on:
+            winreg.SetValueEx(key, _NO_PDF_MESSAGE, 0, winreg.REG_DWORD, 1)
+        else:
+            try:
+                winreg.DeleteValue(key, _NO_PDF_MESSAGE)
+            except FileNotFoundError:
+                pass
 
 
 def _running(program: str) -> set[int]:
@@ -71,68 +113,166 @@ def _running(program: str) -> set[int]:
     }
 
 
-def _stop(pid: int) -> None:
-    subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, creationflags=_NO_WINDOW)
+def _stop(pid: int, helpers: bool = False) -> None:
+    command = ["taskkill", "/F", *(["/T"] if helpers else []), "/PID", str(pid)]
+    subprocess.run(command, capture_output=True, creationflags=_NO_WINDOW)
 
 
-def _use_office(app_name: str, source: Path, job: Callable[[object], None]) -> None:
-    """Run `job` with a private, hidden Office app, and close the app whatever happens.
+def _in_use(pid: int) -> bool:
+    """Whether someone is working in this copy of Office. Ours is hidden, but
+    Windows sometimes opens a file the user double-clicks inside it."""
+    import win32gui
+    import win32process
 
-    `job` must keep Office objects in its own local variables: they have to be
-    released before the app quits.
-    """
-    import pythoncom
-    import pywintypes
-    import win32com.client
+    found = []
 
-    timed_out = threading.Event()
-    failed = False
-    pythoncom.CoInitialize()
-    try:
-        before = _running(_PROGRAMS[app_name])
+    def look(window, _) -> None:
+        if (
+            win32gui.IsWindowVisible(window)
+            and win32process.GetWindowThreadProcessId(window)[1] == pid
+            and win32gui.GetClassName(window) in _MAIN_WINDOWS
+        ):
+            found.append(window)
+
+    win32gui.EnumWindows(look, None)
+    return bool(found)
+
+
+class _Watch:
+    """Runs `stop` if the work takes too long or the user cancels it."""
+
+    def __init__(self, stop: Callable[[], None]):
+        self.reason: type[ConversionError] | None = None
+        self._stop, self._finished = stop, threading.Event()
+        self._cancelling = cancelling.get()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def _run(self) -> None:
+        deadline = time.monotonic() + OFFICE_TIMEOUT
+        while not self._finished.wait(0.1):
+            if self._cancelling is not None and self._cancelling.is_set():
+                self.reason = Cancelled
+            elif time.monotonic() > deadline:
+                self.reason = ConversionError
+            if self.reason:
+                self._stop()
+                return
+
+    def __enter__(self) -> _Watch:
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_) -> None:
+        self._finished.set()
+        self._thread.join()
+
+
+class _OfficeApp:
+    """A private, hidden copy of Word, Excel or PowerPoint."""
+
+    _OPEN_FILES = {"Word": "Documents", "Excel": "Workbooks", "PowerPoint": "Presentations"}
+
+    def __init__(self, name: str):
+        import pythoncom
+        import pywintypes
+        import win32com.client
+
+        self.name = name
+        pythoncom.CoInitialize()
+        before = _running(_PROGRAMS[name])
+        self._other_helpers = _running(_PDF_HELPER)
         try:
-            app = win32com.client.DispatchEx(f"{app_name}.Application")
+            self._app = win32com.client.DispatchEx(f"{name}.Application")
+            self._app.AutomationSecurity = _DISABLE_MACROS
         except pywintypes.com_error:
-            raise ConversionError(f"{app_name} wouldn't start.") from None
+            self._app = None
+            pythoncom.CoUninitialize()
+            raise ConversionError(f"{name} wouldn't start.") from None
+        # Only ever stop a process that is certainly ours, never one the user has open.
+        started = _running(_PROGRAMS[name]) - before
+        self._process = next(iter(started)) if len(started) == 1 else None
 
-        # If Office gets stuck on a box nobody can see, stop it. Only do so when
-        # the process is certainly ours, never one the user has open.
-        ours = _running(_PROGRAMS[app_name]) - before
+    def run(self, source: Path, job: Callable[[object], None]) -> None:
+        """`job` must keep Office objects in its own local variables, so they
+        are released before the app quits."""
+        import pywintypes
 
-        def give_up() -> None:
-            if len(ours) == 1:
-                timed_out.set()
-                _stop(next(iter(ours)))
-
-        watchdog = threading.Timer(OFFICE_TIMEOUT, give_up)
-        watchdog.daemon = True
-        watchdog.start()
-        try:
-            app.AutomationSecurity = _DISABLE_MACROS
-            job(app)
-        except (pywintypes.com_error, AttributeError) as error:
-            if isinstance(error, AttributeError) and not timed_out.is_set():
-                raise
-            failed = True
-            traceback.clear_frames(error.__traceback__)  # Lets go of the job's Office objects.
-        finally:
+        failed = False
+        with _Watch(self._stop) as watch:
             try:
-                # PowerPoint shares one instance, so leave it alone if the user has work open.
-                if app_name != "PowerPoint" or app.Presentations.Count == 0:
-                    app.Quit()
-            except (pywintypes.com_error, AttributeError):
-                pass  # Already gone.
-            app = None
-            watchdog.cancel()
-    finally:
-        pythoncom.CoUninitialize()
+                job(self._app)
+            except (pywintypes.com_error, AttributeError) as error:
+                if isinstance(error, AttributeError) and not watch.reason:
+                    raise
+                failed = True
+                traceback.clear_frames(error.__traceback__)  # Lets go of the job's Office objects.
+        if watch.reason is Cancelled:
+            raise Cancelled
+        if watch.reason:
+            raise ConversionError(f"{self.name} took too long on {source.name}.")
+        if failed:
+            raise ConversionError(
+                f"{self.name} couldn't convert {source.name}. It may be damaged or password protected."
+            )
 
-    if timed_out.is_set():
-        raise ConversionError(f"{app_name} took too long on {source.name}.")
-    if failed:
-        raise ConversionError(
-            f"{app_name} couldn't convert {source.name}. It may be damaged or password protected."
-        )
+    def _stop(self) -> None:
+        # With the user's own work open in it, let the file finish instead.
+        if self._process and not _in_use(self._process):
+            _stop(self._process)
+            helpers = _running(_PDF_HELPER) - self._other_helpers
+            if len(helpers) == 1:  # With more, one may be the user's.
+                _stop(helpers.pop())
+
+    def close(self) -> None:
+        import pythoncom
+        import pywintypes
+
+        try:
+            if getattr(self._app, self._OPEN_FILES[self.name]).Count == 0:
+                self._app.Quit()
+            elif self.name != "PowerPoint":
+                # Windows can open the user's own file in our hidden copy. Hand it over to them.
+                self._app.Visible = True
+        except (pywintypes.com_error, AttributeError):
+            pass  # Already gone.
+        finally:
+            self._app = None
+            pythoncom.CoUninitialize()
+
+
+_batch: ContextVar[dict[str, _OfficeApp] | None] = ContextVar("batch", default=None)
+
+
+@contextmanager
+def keep_open():
+    """Reuse each Office app for every file converted inside this block.
+
+    Starting Word takes longer than most conversions, so this makes a batch
+    several times faster. Use it on the thread that does the converting.
+    """
+    apps: dict[str, _OfficeApp] = {}
+    token = _batch.set(apps)
+    try:
+        yield
+    finally:
+        _batch.reset(token)
+        for app in apps.values():
+            app.close()
+
+
+def _use_office(name: str, source: Path, job: Callable[[object], None]) -> None:
+    apps = _batch.get()
+    app = apps.pop(name, None) if apps is not None else None
+    app = app or _OfficeApp(name)
+    try:
+        app.run(source, job)
+    except BaseException:
+        app.close()  # It may be in a bad state, so the next file gets a fresh one.
+        raise
+    if apps is None:
+        app.close()
+    else:
+        apps[name] = app
 
 
 _WORD_FORMATS = {"pdf": 17, "docx": 16, "odt": 23}
@@ -149,8 +289,10 @@ def with_word(source: Path, folder: Path, target: str) -> list[Path]:
             str(source), ConfirmConversions=False, ReadOnly=True, AddToRecentFiles=False,
             PasswordDocument=_NO_PASSWORD, Visible=False,
         )
-        document.SaveAs2(str(output), FileFormat=_WORD_FORMATS[target], AddToRecentFiles=False)
-        document.Close(SaveChanges=0)
+        try:
+            document.SaveAs2(str(output), FileFormat=_WORD_FORMATS[target], AddToRecentFiles=False)
+        finally:
+            document.Close(SaveChanges=0)
 
     _use_office("Word", source, job)
     return [output]
@@ -163,8 +305,10 @@ def with_excel(source: Path, folder: Path, target: str) -> list[Path]:
     def job(excel) -> None:
         excel.DisplayAlerts = False
         workbook = excel.Workbooks.Open(str(source), UpdateLinks=0, ReadOnly=True, Password=_NO_PASSWORD)
-        workbook.ExportAsFixedFormat(0, str(output))
-        workbook.Close(SaveChanges=False)
+        try:
+            workbook.ExportAsFixedFormat(0, str(output))
+        finally:
+            workbook.Close(SaveChanges=False)
 
     _use_office("Excel", source, job)
     return [output]
@@ -205,17 +349,19 @@ def has_libreoffice() -> bool:
 def with_libreoffice(source: Path, folder: Path, target: str) -> list[Path]:
     # A private profile lets this run while the user has LibreOffice open.
     profile = (folder / "profile").as_uri()
-    try:
-        subprocess.run(
-            [_soffice(), f"-env:UserInstallation={profile}", "--headless", "--norestore",
-             "--convert-to", target, "--outdir", str(folder), str(source)],
-            check=True, capture_output=True, timeout=180,
-            creationflags=_NO_WINDOW,
-        )
-    except subprocess.TimeoutExpired as error:
-        raise ConversionError(f"LibreOffice took too long on {source.name}.") from error
-    except subprocess.CalledProcessError as error:
-        raise ConversionError(f"LibreOffice couldn't convert {source.name}.") from error
+    process = subprocess.Popen(
+        [_soffice(), f"-env:UserInstallation={profile}", "--headless", "--norestore",
+         "--convert-to", target, "--outdir", str(folder), str(source)],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=_NO_WINDOW,
+    )
+    with _Watch(lambda: _stop(process.pid, helpers=True)) as watch:
+        process.wait()
+    if watch.reason is Cancelled:
+        raise Cancelled
+    if watch.reason:
+        raise ConversionError(f"LibreOffice took too long on {source.name}.")
+    if process.returncode:
+        raise ConversionError(f"LibreOffice couldn't convert {source.name}.")
     return list(folder.glob(f"*.{target}"))
 
 

@@ -30,8 +30,26 @@ QUALITIES = {"small": Quality(75, 120), "balanced": Quality(90, 200), "best": Qu
 quality: ContextVar[Quality] = ContextVar("quality", default=QUALITIES["balanced"])
 
 
+# Set this event to stop the conversion that is running.
+cancelling: ContextVar[threading.Event | None] = ContextVar("cancelling", default=None)
+
+
 class ConversionError(Exception):
     """A conversion failed for a reason worth showing to the user."""
+
+
+class Cancelled(ConversionError):
+    """The user stopped the conversion."""
+
+    def __init__(self):
+        super().__init__("Cancelled")
+
+
+def stop_if_cancelled() -> None:
+    """Converters with long loops call this between steps."""
+    event = cancelling.get()
+    if event is not None and event.is_set():
+        raise Cancelled
 
 
 # A converter reads `source` and writes one or more files into `folder`,
@@ -220,7 +238,9 @@ def convert(source: Path, target: str, folder: Path | None = None) -> Path:
             for step, (converter, step_target) in enumerate(route):
                 step_folder = Path(tmp) / str(step)
                 step_folder.mkdir()
+                stop_if_cancelled()
                 current = converter.run(current[0], step_folder, step_target)
+            stop_if_cancelled()
             return _deliver(current, source.stem, target, destination)
     except ConversionError:
         raise
@@ -247,6 +267,7 @@ def combine(sources: Sequence[Path], folder: Path | None = None) -> Path:
         destination = _output_folder(sources[0], folder)
         with tempfile.TemporaryDirectory(prefix="konvert-") as tmp:
             result = images_to_pdf(sources, Path(tmp) / "combined.pdf")
+            stop_if_cancelled()
             return _deliver([result], f"{sources[0].stem} + {len(sources) - 1} more", "pdf", destination)
     except ConversionError:
         raise

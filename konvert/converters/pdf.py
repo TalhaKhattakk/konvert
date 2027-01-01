@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pypdfium2 as pdfium
 
-from konvert.engine import ConversionError, quality, register
+from konvert.engine import ConversionError, quality, register, stop_if_cancelled
 
 _MAX_SIDE_PX = 10_000  # Keeps a poster-sized page from exhausting memory.
 
@@ -26,6 +26,7 @@ def pdf_to_images(source: Path, folder: Path, target: str) -> list[Path]:
     results = []
     with _open(source) as document:
         for number, page in enumerate(document, 1):
+            stop_if_cancelled()
             scale = min(quality.get().dpi / 72, _MAX_SIDE_PX / max(page.get_size()))
             output = folder / f"{number}.{target}"
             page.render(scale=scale).to_pil().convert("RGB").save(output, **options)
