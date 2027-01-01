@@ -20,6 +20,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from konvert.app import context_menu, theme, windows
 from konvert.app.preferences import Preferences
 from konvert.app.settings_window import SettingsWindow
+from konvert.app.updates import Updates
 from konvert.app.widgets import draw_cross
 from konvert.app.window import Window
 
@@ -94,8 +95,9 @@ def main(mode: str) -> None:
     # Show the same thing on every PC, whatever is really set up there.
     context_menu.installed = lambda: True
     windows.starts_at_sign_in = lambda: False
-    hotkey = windows.Hotkey(lambda: None)
-    hotkey.active, hotkey.release, hotkey.set = True, lambda: None, lambda _: True
+    hotkeys = {name: windows.Hotkey(lambda: None) for name in SettingsWindow.SHORTCUTS}
+    for hotkey in hotkeys.values():
+        hotkey.active, hotkey.release, hotkey.set = True, lambda: None, lambda _: True
 
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
@@ -122,7 +124,7 @@ def main(mode: str) -> None:
         shots.append(framed(window))
         side_by_side(shots, IMAGES / f"window-{mode}.png")
 
-        settings = SettingsWindow(preferences, hotkey, QIcon(str(context_menu.ICON)))
+        settings = SettingsWindow(preferences, hotkeys, Updates(), QIcon(str(context_menu.ICON)))
         settings.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
         shots = []
         for page in ("shortcut", "help"):

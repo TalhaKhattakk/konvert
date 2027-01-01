@@ -28,9 +28,10 @@ Photos, PDFs, Word, Excel and PowerPoint, all converted on your own PC.
 ## Features
 
 - **Works from anywhere.** Select files in Explorer or on the desktop and press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>K</kbd>. You can also drag and drop, or use the right-click menu.
+- **One step when you repeat yourself.** Add <kbd>Shift</kbd> to the shortcut to convert straight away, to the format you chose last time.
 - **Private.** Files are converted on your PC and never uploaded. No account, no ads, no tracking.
 - **Safe.** Originals are never changed, and existing files are never overwritten.
-- **Handles many files at once.** Convert a whole selection together, or combine several images into one PDF.
+- **Handles many files at once.** Convert a whole selection together, stop it whenever you like, or combine several images into one PDF.
 - **Easy to understand.** You only see formats your files can become, each with a plain explanation of what it's good for.
 - **Looks at home.** A clean window that follows your light or dark setting.
 
@@ -52,6 +53,7 @@ Photos, PDFs, Word, Excel and PowerPoint, all converted on your own PC.
 | To start | Do this |
 |---|---|
 | **With the shortcut** | Select files in Explorer or on the desktop, then press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>K</kbd> |
+| **Straight away** | Select files, then press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>K</kbd>. They become the format you last chose for that kind of file, without opening the window |
 | **By dragging** | Drop files on the window, or click it to choose them |
 | **By right-clicking** | Choose **Convert with Konvert**. On Windows 11 it's under **Show more options** |
 
@@ -70,11 +72,11 @@ Open them with the gear, or press <kbd>Ctrl</kbd> <kbd>,</kbd>.
 
 | Page | What you can do |
 |---|---|
-| **General** | Choose light or dark, open Konvert when you sign in, and turn the right-click menu on or off |
-| **Shortcut** | Change the keys, or turn the shortcut off |
+| **General** | Choose light or dark, open Konvert when you sign in, and turn the right-click menu or PDF to Word on or off |
+| **Shortcut** | Change the keys of both shortcuts, or turn them off |
 | **Saving** | Save next to the original or in one folder, and set the image quality |
 | **How It Works** | Read a short guide and answers to common questions |
-| **About** | See the version, and whether Office or LibreOffice was found |
+| **About** | See the version, look for a newer one, and check whether Office or LibreOffice was found |
 
 ## Supported formats
 
@@ -83,7 +85,7 @@ Open them with the gear, or press <kbd>Ctrl</kbd> <kbd>,</kbd>.
 | **Images:** JPG, PNG, WEBP, GIF, TIFF, BMP, ICO | Each other, and PDF |
 | **iPhone photos:** HEIC | JPG, PNG, WEBP, GIF, TIFF, BMP, ICO, PDF |
 | **Several images** | One PDF, a page each |
-| **PDF** | JPG, PNG or WEBP (a picture of each page), TXT, and [DOCX](#why-cant-i-turn-a-pdf-into-word) |
+| **PDF** | JPG, PNG or WEBP (a picture of each page), TXT, and [DOCX](#how-do-i-turn-a-pdf-into-word) |
 | **Word:** DOCX, DOC, RTF, ODT | PDF, DOCX, ODT, TXT, JPG, PNG, WEBP |
 | **Excel:** XLSX, XLS, ODS | PDF, TXT, JPG, PNG, WEBP |
 | **PowerPoint:** PPTX, PPT, ODP | PDF, TXT, JPG, PNG, WEBP |
@@ -92,11 +94,13 @@ Open them with the gear, or press <kbd>Ctrl</kbd> <kbd>,</kbd>.
 
 #### Are my files uploaded anywhere?
 
-No. Konvert does all the work on your PC and works without an internet connection.
+No. Konvert does all the work on your PC and works without an internet connection. The only time it goes online is to ask GitHub whether there's a new version, and only if you turn that on.
 
-#### Why can't I turn a PDF into Word?
+#### How do I turn a PDF into Word?
 
-Konvert uses Microsoft Word for this, and Word stops to show a message whenever it opens a PDF. Open any PDF in Word once and tick **Don't show this message again**. Konvert will then offer DOCX for PDFs.
+Open **Settings**, then **General**, and turn on **Turn PDFs into Word documents**. It needs Microsoft Word 2013 or later. Simple pages come out best, and complicated layouts may shift.
+
+It's off at first because Word shows a message whenever it opens a PDF, and Konvert has to switch that message off. That also applies when you open PDFs in Word yourself. Turning it off, or uninstalling Konvert, brings the message back.
 
 #### Why does it say my PDF has no text?
 
